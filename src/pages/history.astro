@@ -1,0 +1,480 @@
+---
+// src/pages/history.astro
+import Layout from '../layouts/Layout.astro';
+import Navbar from '../components/Navbar.astro';
+import Footer from '../components/Footer.astro';
+---
+
+<Layout title="Trade History & Analytics">
+  <Navbar slot="header" />
+
+  <div class="history-page-container">
+    <!-- Header Summary Block -->
+    <div class="history-header">
+      <div>
+        <h1 class="page-title">Trade History</h1>
+        <p class="page-subtitle">Track and analyze your virtual trading performance.</p>
+      </div>
+      <!-- Back to trading CTA -->
+      <a href="/trade" class="trade-link-btn">
+        Open Terminal
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" class="btn-arrow"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
+      </a>
+    </div>
+
+    <!-- Analytics Dashboard Cards -->
+    <div class="stats-row">
+      <div class="card stat-card">
+        <span class="stat-lbl">Virtual Balance</span>
+        <span id="hist-stat-balance" class="stat-val text-mono">$10,000.00</span>
+      </div>
+      <div class="card stat-card">
+        <span class="stat-lbl">Net Profit / Loss</span>
+        <span id="hist-stat-net" class="stat-val text-mono">$0.00</span>
+      </div>
+      <div class="card stat-card">
+        <span class="stat-lbl">Win Rate</span>
+        <span id="hist-stat-winrate" class="stat-val text-mono">0%</span>
+      </div>
+      <div class="card stat-card">
+        <span class="stat-lbl">Total Trades</span>
+        <span id="hist-stat-total" class="stat-val text-mono">0</span>
+      </div>
+    </div>
+
+    <!-- Filter & Table Card -->
+    <div class="card table-card">
+      <!-- Filters header -->
+      <div class="filters-container">
+        <div class="filter-group">
+          <label for="filter-asset">Asset</label>
+          <select id="filter-asset" class="filter-dropdown">
+            <option value="all">All Instruments</option>
+            <option value="vol75">Volatility 75 Index</option>
+            <option value="eurusd">EUR/USD</option>
+            <option value="btcusd">BTC/USD</option>
+          </select>
+        </div>
+        
+        <div class="filter-group">
+          <label for="filter-status">Outcome</label>
+          <select id="filter-status" class="filter-dropdown">
+            <option value="all">All Outcomes</option>
+            <option value="win">Win</option>
+            <option value="loss">Loss</option>
+            <option value="closed">Closed Early</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- Main History table -->
+      <div class="table-container">
+        <table class="history-table">
+          <thead>
+            <tr>
+              <th>Timestamp</th>
+              <th>Asset</th>
+              <th>Type</th>
+              <th>Stake</th>
+              <th>Entry Price</th>
+              <th>Exit Price</th>
+              <th>Profit / Loss</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody id="history-tbody">
+            <tr class="empty-row">
+              <td colspan="8">No trade history found. Open positions on the trading terminal to start.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <Footer slot="footer" />
+</Layout>
+
+<script is:inline>
+  document.addEventListener('DOMContentLoaded', () => {
+    const assets = {
+      vol75: { name: 'Volatility 75 Index', decimal: 2 },
+      eurusd: { name: 'EUR/USD', decimal: 5 },
+      btcusd: { name: 'BTC/USD', decimal: 2 }
+    };
+
+    let activeAssetFilter = 'all';
+    let activeStatusFilter = 'all';
+
+    // Populate Analytics Metrics
+    function renderAnalytics() {
+      if (!window.spivyState) return;
+      const history = window.spivyState.getHistory();
+      const balance = window.spivyState.getBalance();
+      
+      const totalTrades = history.length;
+      const wins = history.filter(t => t.status === 'win' || (t.status === 'closed' && t.profit > 0)).length;
+      
+      let netPL = 0;
+      history.forEach(t => {
+        netPL += t.profit;
+      });
+
+      const winrate = totalTrades > 0 ? Math.round((wins / totalTrades) * 100) : 0;
+
+      // Update elements
+      const balEl = document.getElementById('hist-stat-balance');
+      const netEl = document.getElementById('hist-stat-net');
+      const wrEl = document.getElementById('hist-stat-winrate');
+      const totEl = document.getElementById('hist-stat-total');
+
+      if (balEl) balEl.textContent = '$' + balance.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      
+      if (netEl) {
+        const sign = netPL >= 0 ? '+' : '';
+        netEl.textContent = `${sign}$${netPL.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+        netEl.className = netPL >= 0 ? 'stat-val text-mono text-buy' : 'stat-val text-mono text-sell';
+      }
+
+      if (wrEl) wrEl.textContent = winrate + '%';
+      if (totEl) totEl.textContent = totalTrades.toString();
+    }
+
+    // Render Table Rows
+    function renderHistoryTable() {
+      if (!window.spivyState) return;
+      const history = window.spivyState.getHistory();
+      const tbody = document.getElementById('history-tbody');
+      
+      if (!tbody) return;
+      tbody.innerHTML = '';
+
+      // Apply filters
+      const filtered = history.filter(trade => {
+        const assetMatch = activeAssetFilter === 'all' || trade.asset === activeAssetFilter;
+        const statusMatch = activeStatusFilter === 'all' || trade.status === activeStatusFilter;
+        return assetMatch && statusMatch;
+      });
+
+      if (filtered.length === 0) {
+        tbody.innerHTML = `
+          <tr class="empty-row">
+            <td colspan="8">No matching trade history found.</td>
+          </tr>
+        `;
+        return;
+      }
+
+      filtered.forEach(trade => {
+        const row = document.createElement('tr');
+        const assetConfig = assets[trade.asset] || { name: trade.asset, decimal: 2 };
+        
+        const timestamp = new Date(trade.exitTime).toLocaleString('en-US', {
+          month: 'short',
+          day: 'numeric',
+          hour: '2-digit',
+          minute: '2-digit',
+          second: '2-digit'
+        });
+
+        const plSign = trade.profit >= 0 ? '+' : '';
+        const plClass = trade.profit >= 0 ? 'text-mono text-buy font-bold' : 'text-mono text-sell font-bold';
+
+        row.innerHTML = `
+          <td class="text-mono secondary-text">${timestamp}</td>
+          <td><strong>${assetConfig.name}</strong></td>
+          <td><span class="badge-${trade.type}">${trade.type === 'buy' ? 'Rise' : 'Fall'}</span></td>
+          <td class="text-mono">$${trade.stake.toFixed(2)}</td>
+          <td class="text-mono">${trade.entryPrice.toFixed(assetConfig.decimal)}</td>
+          <td class="text-mono">${trade.exitPrice.toFixed(assetConfig.decimal)}</td>
+          <td class="${plClass}">${plSign}$${trade.profit.toFixed(2)}</td>
+          <td><span class="status-badge-${trade.status}">${trade.status.toUpperCase()}</span></td>
+        `;
+        tbody.appendChild(row);
+      });
+    }
+
+    // Bind Filter Change events
+    const filterAsset = document.getElementById('filter-asset');
+    const filterStatus = document.getElementById('filter-status');
+
+    if (filterAsset) {
+      filterAsset.addEventListener('change', (e) => {
+        activeAssetFilter = e.target.value;
+        renderHistoryTable();
+      });
+    }
+
+    if (filterStatus) {
+      filterStatus.addEventListener('change', (e) => {
+        activeStatusFilter = e.target.value;
+        renderHistoryTable();
+      });
+    }
+
+    // Subscribe to balance/state changes to keep tab synced in real-time
+    if (window.spivyState) {
+      window.spivyState.subscribe('history_change', () => {
+        renderAnalytics();
+        renderHistoryTable();
+      });
+      window.spivyState.subscribe('balance_change', () => {
+        renderAnalytics();
+      });
+      window.spivyState.subscribe('reset_all', () => {
+        renderAnalytics();
+        renderHistoryTable();
+      });
+    }
+
+    // Run first layout build
+    renderAnalytics();
+    renderHistoryTable();
+  });
+</script>
+
+<style>
+  .history-page-container {
+    max-width: 1400px;
+    margin: 0 auto;
+    width: 100%;
+    padding: 40px 24px;
+    display: flex;
+    flex-direction: column;
+    gap: 32px;
+  }
+
+  .history-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 20px;
+  }
+
+  .page-title {
+    font-size: 32px;
+    font-weight: 800;
+    letter-spacing: -0.5px;
+    margin-bottom: 6px;
+  }
+
+  .page-subtitle {
+    font-size: 15px;
+    color: var(--text-secondary);
+  }
+
+  .trade-link-btn {
+    background: var(--color-primary);
+    color: white;
+    padding: 12px 24px;
+    font-weight: 600;
+    font-size: 14px;
+    border-radius: 10px;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    box-shadow: 0 4px 12px var(--color-primary-glow);
+    transition: var(--transition-fast);
+  }
+
+  .trade-link-btn:hover {
+    background: var(--color-primary-hover);
+    transform: translateY(-1px);
+  }
+
+  .btn-arrow {
+    width: 16px;
+    height: 16px;
+    transition: var(--transition-fast);
+  }
+
+  .trade-link-btn:hover .btn-arrow {
+    transform: translateX(3px);
+  }
+
+  /* Analytics statistics grid */
+  .stats-row {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 20px;
+  }
+
+  @media (min-width: 576px) {
+    .stats-row {
+      grid-template-columns: repeat(2, 1fr);
+    }
+  }
+
+  @media (min-width: 992px) {
+    .stats-row {
+      grid-template-columns: repeat(4, 1fr);
+    }
+  }
+
+  .stat-card {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .stat-lbl {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-secondary);
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+  }
+
+  .stat-val {
+    font-size: 24px;
+    font-weight: 700;
+    color: var(--text-primary);
+  }
+
+  /* Filter and list layout */
+  .table-card {
+    padding: 0;
+    overflow: hidden;
+  }
+
+  .filters-container {
+    background: var(--bg-surface-elevated);
+    border-bottom: 1px solid var(--border-color);
+    padding: 20px 24px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 24px;
+  }
+
+  .filter-group {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+
+  .filter-group label {
+    font-size: 12px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    color: var(--text-secondary);
+  }
+
+  .filter-dropdown {
+    background: var(--bg-surface);
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    padding: 8px 16px;
+    color: var(--text-primary);
+    font-family: inherit;
+    font-weight: 600;
+    font-size: 14px;
+    cursor: pointer;
+    transition: var(--transition-fast);
+  }
+
+  .filter-dropdown:focus {
+    outline: none;
+    border-color: var(--color-primary);
+  }
+
+  /* Table styling overrides */
+  .table-container {
+    overflow-x: auto;
+  }
+
+  .history-table {
+    width: 100%;
+    border-collapse: collapse;
+    text-align: left;
+    font-size: 14px;
+  }
+
+  .history-table th {
+    color: var(--text-secondary);
+    font-weight: 600;
+    padding: 16px 24px;
+    border-bottom: 1px solid var(--border-color);
+    font-size: 12px;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+  }
+
+  .history-table td {
+    padding: 16px 24px;
+    border-bottom: 1px solid var(--border-color);
+    color: var(--text-primary);
+    white-space: nowrap;
+  }
+
+  .history-table tbody tr:last-child td {
+    border-bottom: none;
+  }
+
+  .history-table tbody tr:hover {
+    background: rgba(255, 255, 255, 0.01);
+  }
+
+  .empty-row td {
+    text-align: center;
+    color: var(--text-secondary);
+    padding: 60px 0;
+  }
+
+  .secondary-text {
+    color: var(--text-secondary);
+  }
+
+  .font-bold {
+    font-weight: 700;
+  }
+
+  /* Position & Row status badges */
+  .badge-buy {
+    background: rgba(37, 99, 235, 0.15);
+    color: var(--color-primary);
+    font-size: 11px;
+    font-weight: 700;
+    padding: 2px 8px;
+    border-radius: 10px;
+    text-transform: uppercase;
+  }
+
+  .badge-sell {
+    background: rgba(220, 38, 38, 0.15);
+    color: var(--color-sell);
+    font-size: 11px;
+    font-weight: 700;
+    padding: 2px 8px;
+    border-radius: 10px;
+    text-transform: uppercase;
+  }
+
+  .status-badge-win {
+    background: rgba(37, 99, 235, 0.15);
+    color: var(--color-primary);
+    font-size: 10px;
+    font-weight: 700;
+    padding: 2px 6px;
+    border-radius: 4px;
+  }
+
+  .status-badge-loss {
+    background: rgba(220, 38, 38, 0.15);
+    color: var(--color-sell);
+    font-size: 10px;
+    font-weight: 700;
+    padding: 2px 6px;
+    border-radius: 4px;
+  }
+
+  .status-badge-closed {
+    background: rgba(255, 255, 255, 0.05);
+    color: var(--text-secondary);
+    font-size: 10px;
+    font-weight: 700;
+    padding: 2px 6px;
+    border-radius: 4px;
+  }
+</style>

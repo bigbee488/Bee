@@ -1,0 +1,478 @@
+---
+// src/components/Navbar.astro
+---
+
+<header class="navbar-header">
+  <div class="navbar-container">
+    <!-- Brand / Logo -->
+    <a href="/" class="brand-link">
+      <div class="logo-3d-container">
+        <div class="logo-3d-inner">
+          <!-- Stacked 3D layers of S shape to create extrusion -->
+          <div class="logo-layer layer-1">S</div>
+          <div class="logo-layer layer-2">S</div>
+          <div class="logo-layer layer-3">S</div>
+          <div class="logo-layer layer-4">S</div>
+          <div class="logo-layer layer-5">S</div>
+          <div class="logo-layer layer-6">S</div>
+          <div class="logo-layer layer-7">S</div>
+          <div class="logo-layer layer-8">S</div>
+        </div>
+      </div>
+      <span class="brand-name">Spivy</span>
+    </a>
+
+    <!-- Navigation -->
+    <nav class="nav-links">
+      <a href="/trade" class="nav-link" id="nav-link-trade">Trade</a>
+      <a href="/history" class="nav-link" id="nav-link-history">History</a>
+    </nav>
+
+    <!-- Right Side: Account Balance & Profile -->
+    <div class="account-actions">
+      <!-- Balance indicator -->
+      <div class="balance-display-container">
+        <span class="balance-label">Demo Balance</span>
+        <div class="balance-row">
+          <span class="balance-amount text-mono">$10,000.00</span>
+          <button id="reset-balance-btn" class="reset-btn" title="Reset Balance to $10,000">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="refresh-icon"><path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67"/></svg>
+          </button>
+        </div>
+      </div>
+
+      <!-- User profile / Auth -->
+      <div class="profile-dropdown-container">
+        <button id="profile-menu-btn" class="profile-btn">
+          <span class="avatar">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="user-icon"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+          </span>
+          <span id="user-display-name" class="user-name">Demo Guest</span>
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="chevron-icon"><path d="m6 9 6 6 6-6"/></svg>
+        </button>
+
+        <div id="profile-dropdown" class="profile-dropdown hidden">
+          <div class="dropdown-header">
+            <p id="dropdown-user-email" class="user-email">guest@spivy.com</p>
+            <span class="badge">Practice Account</span>
+          </div>
+          <div class="dropdown-divider"></div>
+          <button id="dropdown-action-auth" class="dropdown-item">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="item-icon"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4M10 17l5-5-5-5M13.8 12H3"/></svg>
+            <span id="dropdown-auth-text">Sign In / Register</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+</header>
+
+<script is:inline>
+  document.addEventListener('DOMContentLoaded', () => {
+    // 1. Highlight active page link
+    const path = window.location.pathname;
+    if (path.includes('/trade')) {
+      document.getElementById('nav-link-trade')?.classList.add('active');
+    } else if (path.includes('/history')) {
+      document.getElementById('nav-link-history')?.classList.add('active');
+    }
+
+    // 2. State elements
+    const balanceText = document.querySelector('.balance-amount');
+    const userDisplayName = document.getElementById('user-display-name');
+    const dropdownUserEmail = document.getElementById('dropdown-user-email');
+    const dropdownAuthText = document.getElementById('dropdown-auth-text');
+    const dropdownActionAuth = document.getElementById('dropdown-action-auth');
+
+    function formatCurrency(val) {
+      return '$' + val.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    }
+
+    // Sync UI helper
+    function updateUI() {
+      if (!window.spivyState) return;
+      
+      const balance = window.spivyState.getBalance();
+      const user = window.spivyState.getCurrentUser();
+      
+      if (balanceText) balanceText.textContent = formatCurrency(balance);
+      
+      if (user === 'guest') {
+        if (userDisplayName) userDisplayName.textContent = 'Demo Guest';
+        if (dropdownUserEmail) dropdownUserEmail.textContent = 'Demo Guest (No Auth)';
+        if (dropdownAuthText) dropdownAuthText.textContent = 'Sign In / Register';
+      } else {
+        const shortName = user.split('@')[0];
+        if (userDisplayName) userDisplayName.textContent = shortName;
+        if (dropdownUserEmail) dropdownUserEmail.textContent = user;
+        if (dropdownAuthText) dropdownAuthText.textContent = 'Sign Out';
+      }
+    }
+
+    // Subscribe to state changes
+    if (window.spivyState) {
+      window.spivyState.subscribe('balance_change', (newBal) => {
+        if (balanceText) balanceText.textContent = formatCurrency(newBal);
+      });
+      window.spivyState.subscribe('user_change', () => {
+        updateUI();
+      });
+    }
+
+    // Initialize UI on load
+    updateUI();
+
+    // 3. Dropdown toggle
+    const profileBtn = document.getElementById('profile-menu-btn');
+    const profileDropdown = document.getElementById('profile-dropdown');
+
+    if (profileBtn && profileDropdown) {
+      profileBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        profileDropdown.classList.toggle('hidden');
+      });
+
+      document.addEventListener('click', () => {
+        profileDropdown.classList.add('hidden');
+      });
+    }
+
+    // 4. Auth action button inside dropdown
+    if (dropdownActionAuth) {
+      dropdownActionAuth.addEventListener('click', () => {
+        const user = window.spivyState.getCurrentUser();
+        if (user === 'guest') {
+          window.openAuthModal('login');
+        } else {
+          window.spivyState.logout();
+        }
+      });
+    }
+
+    // 5. Reset Balance Action
+    const resetBtn = document.getElementById('reset-balance-btn');
+    if (resetBtn) {
+      resetBtn.addEventListener('click', () => {
+        if (confirm('Are you sure you want to reset your virtual balance to $10,000 USD? This will clear all trade history.')) {
+          window.spivyState.resetBalance();
+          
+          // Trigger a rotation effect on the icon
+          const icon = resetBtn.querySelector('.refresh-icon');
+          icon.style.transition = 'transform 0.8s ease-in-out';
+          icon.style.transform = 'rotate(-360deg)';
+          setTimeout(() => {
+            icon.style.transition = 'none';
+            icon.style.transform = 'rotate(0deg)';
+          }, 800);
+        }
+      });
+    }
+  });
+</script>
+
+<style>
+  /* Header & Container */
+  .navbar-header {
+    background: var(--bg-surface-glass);
+    backdrop-filter: blur(12px);
+    border-bottom: 1px solid var(--border-color);
+    position: sticky;
+    top: 0;
+    z-index: 100;
+    height: 72px;
+    display: flex;
+    align-items: center;
+  }
+
+  .navbar-container {
+    width: 100%;
+    max-width: 1400px;
+    margin: 0 auto;
+    padding: 0 24px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  /* Logo / Brand */
+  .brand-link {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+
+  .brand-name {
+    font-size: 22px;
+    font-weight: 800;
+    letter-spacing: -0.5px;
+    background: linear-gradient(135deg, var(--text-primary) 30%, var(--color-primary) 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+  }
+
+  /* 3D "S" Logo Component */
+  .logo-3d-container {
+    width: 32px;
+    height: 32px;
+    perspective: 400px;
+  }
+
+  .logo-3d-inner {
+    width: 100%;
+    height: 100%;
+    position: relative;
+    transform-style: preserve-3d;
+    animation: spin3D 8s linear infinite;
+  }
+
+  @keyframes spin3D {
+    0% { transform: rotateY(0deg) rotateX(10deg); }
+    100% { transform: rotateY(360deg) rotateX(10deg); }
+  }
+
+  .logo-layer {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: 'Outfit', sans-serif;
+    font-weight: 900;
+    font-size: 26px;
+    line-height: 1;
+    color: var(--color-primary);
+    transform-style: preserve-3d;
+    user-select: none;
+    text-shadow: 0 0 10px var(--color-primary-glow);
+  }
+
+  /* Stack layers along Z axis to create depth */
+  .layer-1 { transform: translateZ(-3.5px); color: rgba(29, 78, 216, 0.4); }
+  .layer-2 { transform: translateZ(-2.5px); color: rgba(29, 78, 216, 0.6); }
+  .layer-3 { transform: translateZ(-1.5px); color: rgba(37, 99, 235, 0.7); }
+  .layer-4 { transform: translateZ(-0.5px); color: rgba(37, 99, 235, 0.8); }
+  .layer-5 { transform: translateZ(0.5px); color: rgba(59, 130, 246, 0.9); }
+  .layer-6 { transform: translateZ(1.5px); color: #3b82f6; }
+  .layer-7 { transform: translateZ(2.5px); color: #60a5fa; }
+  .layer-8 { transform: translateZ(3.5px); color: #ffffff; text-shadow: 0 0 8px rgba(255,255,255,0.8); }
+
+  /* Navigation Links */
+  .nav-links {
+    display: flex;
+    gap: 8px;
+  }
+
+  .nav-link {
+    color: var(--text-secondary);
+    font-size: 15px;
+    font-weight: 500;
+    padding: 8px 16px;
+    border-radius: 8px;
+    transition: var(--transition-fast);
+  }
+
+  .nav-link:hover {
+    color: var(--text-primary);
+    background: rgba(255, 255, 255, 0.03);
+  }
+
+  .nav-link.active {
+    color: var(--color-primary);
+    background: rgba(37, 99, 235, 0.08);
+    font-weight: 600;
+  }
+
+  /* Right actions */
+  .account-actions {
+    display: flex;
+    align-items: center;
+    gap: 20px;
+  }
+
+  /* Balance indicators */
+  .balance-display-container {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    border-right: 1px solid var(--border-color);
+    padding-right: 20px;
+  }
+
+  .balance-label {
+    font-size: 11px;
+    color: var(--text-secondary);
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    font-weight: 600;
+  }
+
+  .balance-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .balance-amount {
+    font-size: 18px;
+    font-weight: 700;
+    color: var(--text-primary);
+  }
+
+  .reset-btn {
+    background: none;
+    border: none;
+    color: var(--text-secondary);
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 4px;
+    border-radius: 4px;
+    transition: var(--transition-fast);
+  }
+
+  .reset-btn:hover {
+    color: var(--text-primary);
+    background: rgba(255, 255, 255, 0.05);
+  }
+
+  .refresh-icon {
+    width: 14px;
+    height: 14px;
+  }
+
+  /* Profile Menu Dropdown */
+  .profile-dropdown-container {
+    position: relative;
+  }
+
+  .profile-btn {
+    background: var(--bg-surface-elevated);
+    border: 1px solid var(--border-color);
+    border-radius: 20px;
+    padding: 6px 14px 6px 6px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    color: var(--text-primary);
+    cursor: pointer;
+    transition: var(--transition-fast);
+  }
+
+  .profile-btn:hover {
+    border-color: var(--text-muted);
+  }
+
+  .avatar {
+    width: 26px;
+    height: 26px;
+    background: var(--color-primary);
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: white;
+  }
+
+  .user-icon {
+    width: 14px;
+    height: 14px;
+  }
+
+  .user-name {
+    font-size: 14px;
+    font-weight: 600;
+    max-width: 100px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .chevron-icon {
+    width: 14px;
+    height: 14px;
+    color: var(--text-secondary);
+  }
+
+  /* Dropdown Menu */
+  .profile-dropdown {
+    position: absolute;
+    top: calc(100% + 8px);
+    right: 0;
+    width: 240px;
+    background: var(--bg-surface);
+    border: 1px solid var(--border-color);
+    border-radius: 12px;
+    box-shadow: 0 10px 25px -5px rgba(0,0,0,0.3);
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    animation: dropdownFade 0.2s ease-out;
+  }
+
+  @keyframes dropdownFade {
+    from { opacity: 0; transform: translateY(-4px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  .dropdown-header {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .user-email {
+    font-size: 14px;
+    font-weight: 500;
+    color: var(--text-primary);
+    word-break: break-all;
+  }
+
+  .badge {
+    font-size: 10px;
+    font-weight: 700;
+    color: var(--color-primary);
+    background: rgba(37, 99, 235, 0.1);
+    padding: 2px 8px;
+    border-radius: 10px;
+    width: fit-content;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+  }
+
+  .dropdown-divider {
+    height: 1px;
+    background: var(--border-color);
+  }
+
+  .dropdown-item {
+    background: none;
+    border: none;
+    color: var(--text-secondary);
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-family: inherit;
+    font-size: 14px;
+    font-weight: 500;
+    text-align: left;
+    padding: 8px;
+    border-radius: 6px;
+    cursor: pointer;
+    transition: var(--transition-fast);
+  }
+
+  .dropdown-item:hover {
+    color: var(--text-primary);
+    background: rgba(255,255,255,0.03);
+  }
+
+  .item-icon {
+    width: 16px;
+    height: 16px;
+  }
+</style>

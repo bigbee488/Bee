@@ -1,0 +1,1419 @@
+---
+// src/components/TradingDashboard.astro
+---
+
+<div class="dashboard-grid">
+  <!-- Left Side: Chart & Position Tracking -->
+  <div class="dashboard-main">
+    <!-- Chart Card -->
+    <div class="card chart-card">
+      <div class="chart-header">
+        <div class="instrument-info">
+          <select id="asset-selector" class="asset-dropdown">
+            <option value="vol75" selected>Volatility 75 Index</option>
+            <option value="eurusd">EUR/USD (Forex)</option>
+            <option value="btcusd">BTC/USD (Crypto)</option>
+          </select>
+          <div class="current-price-badge">
+            <span id="chart-current-price" class="text-mono">0.00</span>
+            <span id="chart-price-indicator" class="price-arrow">&uarr;</span>
+          </div>
+        </div>
+        <div class="chart-stats text-mono">
+          <div class="c-stat">
+            <span class="c-stat-lbl">24h Change</span>
+            <span class="c-stat-val text-buy">+2.48%</span>
+          </div>
+        </div>
+      </div>
+      
+      <!-- Canvas Wrapper -->
+      <div class="canvas-wrapper">
+        <canvas id="trading-chart"></canvas>
+      </div>
+    </div>
+
+    <!-- Active Trades / Quick History Tabs -->
+    <div class="card tabs-card">
+      <div class="tabs-header">
+        <button id="tab-btn-positions" class="tab-btn active">
+          Open Positions <span id="positions-count-badge" class="count-badge">0</span>
+        </button>
+        <button id="tab-btn-recent" class="tab-btn">Recent Trades</button>
+      </div>
+
+      <div class="tab-content">
+        <!-- Open Positions Table -->
+        <div id="tab-panel-positions" class="tab-panel">
+          <div class="table-container">
+            <table class="dashboard-table">
+              <thead>
+                <tr>
+                  <th>Asset</th>
+                  <th>Type</th>
+                  <th>Stake</th>
+                  <th>Entry Price</th>
+                  <th>Current Price</th>
+                  <th>Time Left</th>
+                  <th>Live P/L</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody id="active-positions-tbody">
+                <tr class="empty-row">
+                  <td colspan="8">No active positions. Buy Rise or Fall to open a trade.</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Recent Trades List -->
+        <div id="tab-panel-recent" class="tab-panel hidden">
+          <div class="table-container">
+            <table class="dashboard-table">
+              <thead>
+                <tr>
+                  <th>Asset</th>
+                  <th>Type</th>
+                  <th>Stake</th>
+                  <th>Entry &rarr; Exit</th>
+                  <th>P/L</th>
+                  <th>Time</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody id="recent-trades-tbody">
+                <tr class="empty-row">
+                  <td colspan="7">No trades recorded in this session.</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Right Side: Order Execution Pane & Converter -->
+  <div class="dashboard-sidebar">
+    <!-- Trading Panel -->
+    <div class="card order-card">
+      <h3 class="card-title">Place Trade</h3>
+      <div class="divider"></div>
+
+      <div class="form-group">
+        <label>Select Duration</label>
+        <div class="duration-grid">
+          <button class="duration-btn active" data-seconds="10">10s</button>
+          <button class="duration-btn" data-seconds="30">30s</button>
+          <button class="duration-btn" data-seconds="60">1m</button>
+          <button class="duration-btn" data-seconds="300">5m</button>
+          <button class="duration-btn" data-seconds="900">15m</button>
+        </div>
+      </div>
+
+      <div class="form-group">
+        <div class="label-row">
+          <label for="stake-input">Stake amount (USD)</label>
+          <span class="max-label">Min: $1 | Max: $5,000</span>
+        </div>
+        <div class="input-prefix-wrapper">
+          <span class="input-prefix">$</span>
+          <input type="number" id="stake-input" min="1" max="5000" value="100" class="stake-input text-mono" />
+        </div>
+      </div>
+
+      <!-- Currency Conversion widget -->
+      <div class="converter-widget">
+        <span class="converter-title">Equivalent Stake Value</span>
+        <div class="rates-grid text-mono">
+          <div class="rate-item">
+            <span class="rate-currency">EUR</span>
+            <span id="equiv-eur" class="rate-value">€92.00</span>
+          </div>
+          <div class="rate-item">
+            <span class="rate-currency">GBP</span>
+            <span id="equiv-gbp" class="rate-value">£79.00</span>
+          </div>
+          <div class="rate-item">
+            <span class="rate-currency">KES</span>
+            <span id="equiv-kes" class="rate-value">KSh13,000.00</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Live Contract Payout details -->
+      <div class="payout-summary">
+        <div class="summary-row">
+          <span>Payout Return</span>
+          <span id="payout-percent" class="text-mono font-bold">195%</span>
+        </div>
+        <div class="summary-row">
+          <span>Gross Payout</span>
+          <span id="payout-gross" class="text-mono text-buy font-bold">$195.00</span>
+        </div>
+        <div class="summary-row">
+          <span>Net Profit</span>
+          <span id="payout-net" class="text-mono text-buy font-bold">+$95.00</span>
+        </div>
+      </div>
+
+      <!-- Buy / Sell Execution Actions -->
+      <div class="action-buttons">
+        <button id="btn-trade-rise" class="execution-btn btn-rise">
+          <span class="btn-icon">&uarr;</span>
+          <span class="btn-text">Rise (Buy)</span>
+        </button>
+        <button id="btn-trade-fall" class="execution-btn btn-fall">
+          <span class="btn-icon">&darr;</span>
+          <span class="btn-text">Fall (Sell)</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Quick Account stats -->
+    <div class="card account-summary-card">
+      <h3 class="card-title">Session Summary</h3>
+      <div class="divider"></div>
+      <div class="summary-stats-grid text-mono">
+        <div class="session-stat">
+          <span class="ss-val text-buy" id="summary-profit">+$0.00</span>
+          <span class="ss-lbl">Total Net P/L</span>
+        </div>
+        <div class="session-stat">
+          <span class="ss-val" id="summary-winrate">0%</span>
+          <span class="ss-lbl">Win Rate</span>
+        </div>
+        <div class="session-stat">
+          <span class="ss-val" id="summary-trades-count">0 / 0</span>
+          <span class="ss-lbl">Wins / Total</span>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script is:inline>
+  document.addEventListener('DOMContentLoaded', () => {
+    // 1. Asset Configuration & Tick Feeds
+    const assets = {
+      vol75: { name: 'Volatility 75 Index', price: 15240.25, decimal: 2, step: 8, payout: 0.98 },
+      eurusd: { name: 'EUR/USD', price: 1.08542, decimal: 5, step: 0.00015, payout: 0.95 },
+      btcusd: { name: 'BTC/USD', price: 96450.00, decimal: 2, step: 18.0, payout: 0.92 }
+    };
+
+    let activeAssetId = 'vol75';
+    let tickHistory = []; // Array of prices for active asset
+    const maxTicksOnChart = 60;
+
+    // Exchange Rates
+    const exchangeRates = { EUR: 0.92, GBP: 0.79, KES: 130.0 };
+
+    // Set initial chart history
+    function generateInitialTicks(assetId) {
+      const config = assets[assetId];
+      let currentVal = config.price;
+      const ticks = [];
+      for (let i = 0; i < maxTicksOnChart; i++) {
+        const change = (Math.random() - 0.5) * config.step;
+        currentVal += change;
+        ticks.push({ time: Date.now() - (maxTicksOnChart - i) * 350, price: currentVal });
+      }
+      config.price = currentVal;
+      return ticks;
+    }
+
+    tickHistory = generateInitialTicks(activeAssetId);
+
+    // 2. Chart Rendering Core (HTML5 Canvas)
+    const canvas = document.getElementById('trading-chart');
+    const ctx = canvas?.getContext('2d');
+    let chartAnimationId = null;
+
+    function resizeCanvas() {
+      if (!canvas) return;
+      const rect = canvas.parentElement.getBoundingClientRect();
+      canvas.width = rect.width * window.devicePixelRatio;
+      canvas.height = rect.height * window.devicePixelRatio;
+      canvas.style.width = `${rect.width}px`;
+      canvas.style.height = `${rect.height}px`;
+      if (ctx) ctx.scale(window.devicePixelRatio, window.devicePixelRatio);
+    }
+
+    resizeCanvas();
+    window.addEventListener('resize', resizeCanvas);
+
+    function drawChart() {
+      if (!canvas || !ctx) return;
+      const width = canvas.width / window.devicePixelRatio;
+      const height = canvas.height / window.devicePixelRatio;
+      
+      ctx.clearRect(0, 0, width, height);
+
+      const prices = tickHistory.map(t => t.price);
+      const minPrice = Math.min(...prices);
+      const maxPrice = Math.max(...prices);
+      const priceRange = (maxPrice - minPrice) || 1;
+
+      // Adjust padding
+      const padTop = 25;
+      const padBottom = 25;
+      const padRight = 80;
+      const drawHeight = height - padTop - padBottom;
+      const drawWidth = width - padRight;
+
+      function getX(index) {
+        return (index / (maxTicksOnChart - 1)) * drawWidth;
+      }
+
+      function getY(price) {
+        return padTop + drawHeight - ((price - minPrice) / priceRange) * drawHeight;
+      }
+
+      // Draw Grid Lines (Horizontal)
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.03)';
+      ctx.lineWidth = 1;
+      ctx.setLineDash([4, 4]);
+      
+      const gridLevels = 4;
+      for (let i = 0; i <= gridLevels; i++) {
+        const gridPrice = minPrice + (priceRange * (i / gridLevels));
+        const gridY = getY(gridPrice);
+        ctx.beginPath();
+        ctx.moveTo(0, gridY);
+        ctx.lineTo(drawWidth, gridY);
+        ctx.stroke();
+
+        // Write price level text
+        ctx.fillStyle = '#64748b';
+        ctx.font = '10px "JetBrains Mono", monospace';
+        ctx.fillText(gridPrice.toFixed(assets[activeAssetId].decimal), drawWidth + 8, gridY + 3);
+      }
+      ctx.setLineDash([]);
+
+      // Draw Chart Line Gradient Area
+      if (tickHistory.length > 0) {
+        ctx.beginPath();
+        ctx.moveTo(getX(0), getY(tickHistory[0].price));
+        for (let i = 1; i < tickHistory.length; i++) {
+          ctx.lineTo(getX(i), getY(tickHistory[i].price));
+        }
+        ctx.lineTo(getX(tickHistory.length - 1), height - padBottom);
+        ctx.lineTo(getX(0), height - padBottom);
+        ctx.closePath();
+
+        const areaGrad = ctx.createLinearGradient(0, padTop, 0, height - padBottom);
+        areaGrad.addColorStop(0, 'rgba(37, 99, 235, 0.12)');
+        areaGrad.addColorStop(1, 'rgba(37, 99, 235, 0.0)');
+        ctx.fillStyle = areaGrad;
+        ctx.fill();
+
+        // Draw Line
+        ctx.beginPath();
+        ctx.moveTo(getX(0), getY(tickHistory[0].price));
+        for (let i = 1; i < tickHistory.length; i++) {
+          ctx.lineTo(getX(i), getY(tickHistory[i].price));
+        }
+        ctx.strokeStyle = '#2563eb';
+        ctx.lineWidth = 2.5;
+        ctx.shadowBlur = 8;
+        ctx.shadowColor = 'rgba(37, 99, 235, 0.3)';
+        ctx.stroke();
+        ctx.shadowBlur = 0; // reset
+      }
+
+      // Draw Horizontal lines for active positions
+      const openPositions = window.spivyState?.getPositions() || [];
+      openPositions.forEach(pos => {
+        if (pos.asset === activeAssetId) {
+          const entryY = getY(pos.entryPrice);
+          ctx.strokeStyle = pos.type === 'buy' ? 'rgba(37, 99, 235, 0.4)' : 'rgba(220, 38, 38, 0.4)';
+          ctx.setLineDash([2, 2]);
+          ctx.beginPath();
+          ctx.moveTo(0, entryY);
+          ctx.lineTo(drawWidth, entryY);
+          ctx.stroke();
+          ctx.setLineDash([]);
+
+          // Tag label
+          ctx.fillStyle = pos.type === 'buy' ? 'rgba(37, 99, 235, 0.8)' : 'rgba(220, 38, 38, 0.8)';
+          ctx.fillRect(5, entryY - 10, 48, 16);
+          ctx.fillStyle = '#ffffff';
+          ctx.font = '9px "Outfit", sans-serif';
+          ctx.fillText(pos.type === 'buy' ? 'RISE LVL' : 'FALL LVL', 8, entryY + 1);
+        }
+      });
+
+      // Draw pulsing glowing cursor at current price
+      if (tickHistory.length > 0) {
+        const lastTick = tickHistory[tickHistory.length - 1];
+        const lastX = getX(tickHistory.length - 1);
+        const lastY = getY(lastTick.price);
+
+        // Halo
+        ctx.fillStyle = 'rgba(37, 99, 235, 0.2)';
+        ctx.beginPath();
+        ctx.arc(lastX, lastY, 12, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Core dot
+        ctx.fillStyle = '#ffffff';
+        ctx.strokeStyle = '#2563eb';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(lastX, lastY, 5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        // Current price side tag
+        ctx.fillStyle = '#2563eb';
+        ctx.fillRect(drawWidth, lastY - 10, padRight - 5, 20);
+        ctx.fillStyle = '#ffffff';
+        ctx.font = 'bold 11px "JetBrains Mono", monospace';
+        ctx.fillText(lastTick.price.toFixed(assets[activeAssetId].decimal), drawWidth + 6, lastY + 4);
+      }
+
+      chartAnimationId = requestAnimationFrame(drawChart);
+    }
+
+    drawChart();
+
+    // 3. Price Engine Ticks Generator (Updates every 350ms)
+    function triggerPriceTick() {
+      const config = assets[activeAssetId];
+      const change = (Math.random() - 0.5) * config.step;
+      config.price += change;
+
+      // Broadcast latest prices
+      tickHistory.push({ time: Date.now(), price: config.price });
+      if (tickHistory.length > maxTicksOnChart) {
+        tickHistory.shift();
+      }
+
+      // Update current price tags in page
+      const priceDisplay = document.getElementById('chart-current-price');
+      const arrowIndicator = document.getElementById('chart-price-indicator');
+
+      if (priceDisplay) {
+        priceDisplay.textContent = config.price.toFixed(config.decimal);
+      }
+
+      if (arrowIndicator) {
+        if (change >= 0) {
+          arrowIndicator.textContent = '▲';
+          arrowIndicator.className = 'price-arrow text-buy';
+        } else {
+          arrowIndicator.textContent = '▼';
+          arrowIndicator.className = 'price-arrow text-sell';
+        }
+      }
+
+      // Update live trading logic (evaluating P/L for open contracts)
+      evaluateContracts();
+    }
+
+    let tickTimer = setInterval(triggerPriceTick, 350);
+
+    // 4. Asset Switching Listener
+    const assetSelector = document.getElementById('asset-selector');
+    if (assetSelector) {
+      assetSelector.addEventListener('change', (e) => {
+        clearInterval(tickTimer);
+        activeAssetId = e.target.value;
+        
+        // Reset chart history & trigger new simulation interval
+        tickHistory = generateInitialTicks(activeAssetId);
+        
+        // Initial tag update
+        const config = assets[activeAssetId];
+        const priceDisplay = document.getElementById('chart-current-price');
+        if (priceDisplay) priceDisplay.textContent = config.price.toFixed(config.decimal);
+        
+        updatePayoutUI();
+        tickTimer = setInterval(triggerPriceTick, 350);
+      });
+    }
+
+    // 5. Place Trades: Payout calculations, stake validation, and buttons
+    const durationBtns = document.querySelectorAll('.duration-btn');
+    const stakeInput = document.getElementById('stake-input');
+    const payoutPercent = document.getElementById('payout-percent');
+    const payoutGross = document.getElementById('payout-gross');
+    const payoutNet = document.getElementById('payout-net');
+
+    let activeDurationSeconds = 10;
+
+    durationBtns.forEach(btn => {
+      btn.addEventListener('click', () => {
+        durationBtns.forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        activeDurationSeconds = parseInt(btn.dataset.seconds);
+        updatePayoutUI();
+      });
+    });
+
+    function updatePayoutUI() {
+      if (!stakeInput) return;
+      const stake = parseFloat(stakeInput.value) || 0;
+      const asset = assets[activeAssetId];
+      
+      const payoutPct = asset.payout;
+      const returnAmt = stake * (1 + payoutPct);
+      const profitAmt = stake * payoutPct;
+
+      if (payoutPercent) payoutPercent.textContent = Math.round(payoutPct * 100) + '%';
+      if (payoutGross) payoutGross.textContent = '$' + returnAmt.toFixed(2);
+      if (payoutNet) payoutNet.textContent = '+$' + profitAmt.toFixed(2);
+
+      // Trigger currency conversions
+      const equivEur = document.getElementById('equiv-eur');
+      const equivGbp = document.getElementById('equiv-gbp');
+      const equivKes = document.getElementById('equiv-kes');
+
+      if (equivEur) equivEur.textContent = '€' + (stake * exchangeRates.EUR).toFixed(2);
+      if (equivGbp) equivGbp.textContent = '£' + (stake * exchangeRates.GBP).toFixed(2);
+      if (equivKes) equivKes.textContent = 'KSh' + (stake * exchangeRates.KES).toLocaleString('en-US', { minimumFractionDigits: 2 });
+    }
+
+    if (stakeInput) {
+      stakeInput.addEventListener('input', updatePayoutUI);
+    }
+    updatePayoutUI(); // init
+
+    // 6. Buy (Rise) and Sell (Fall) action submitters
+    const btnRise = document.getElementById('btn-trade-rise');
+    const btnFall = document.getElementById('btn-trade-fall');
+
+    if (btnRise && btnFall) {
+      btnRise.addEventListener('click', () => placeContract('buy'));
+      btnFall.addEventListener('click', () => placeContract('sell'));
+    }
+
+    function placeContract(tradeType) {
+      if (!window.spivyState) return;
+      const stake = parseFloat(stakeInput.value);
+      
+      // Validation
+      if (isNaN(stake) || stake < 1 || stake > 5000) {
+        alert('Stake must be between $1 and $5,000 USD.');
+        return;
+      }
+
+      const balance = window.spivyState.getBalance();
+      if (stake > balance) {
+        alert('Insufficient balance. Use the Reset Balance button in the navbar to reload funds.');
+        return;
+      }
+
+      // Deduct balance
+      window.spivyState.setBalance(balance - stake);
+
+      const entryPrice = assets[activeAssetId].price;
+      const now = Date.now();
+      const newContract = {
+        id: 'trade_' + Math.random().toString(36).substr(2, 9),
+        asset: activeAssetId,
+        type: tradeType,
+        stake: stake,
+        entryPrice: entryPrice,
+        entryTime: now,
+        duration: activeDurationSeconds,
+        expiryTime: now + (activeDurationSeconds * 1000)
+      };
+
+      const positions = window.spivyState.getPositions();
+      positions.push(newContract);
+      window.spivyState.savePositions(positions);
+      
+      renderActivePositions();
+    }
+
+    // 7. Core Contract Execution & Live evaluation Loop
+    function evaluateContracts() {
+      if (!window.spivyState) return;
+      const positions = window.spivyState.getPositions();
+      if (positions.length === 0) return;
+
+      const now = Date.now();
+      const updatedPositions = [];
+      const closedTrades = [];
+
+      for (let i = 0; i < positions.length; i++) {
+        const pos = positions[i];
+        
+        // If expired
+        if (now >= pos.expiryTime) {
+          const finalPrice = assets[pos.asset].price;
+          let won = false;
+
+          if (pos.type === 'buy') {
+            won = finalPrice > pos.entryPrice;
+          } else {
+            won = finalPrice < pos.entryPrice;
+          }
+
+          const payoutPct = assets[pos.asset].payout;
+          const payout = won ? (pos.stake * (1 + payoutPct)) : 0;
+          const profit = won ? (pos.stake * payoutPct) : -pos.stake;
+
+          const tradeResult = {
+            id: pos.id,
+            asset: pos.asset,
+            type: pos.type,
+            stake: pos.stake,
+            entryPrice: pos.entryPrice,
+            exitPrice: finalPrice,
+            payout: payout,
+            profit: profit,
+            entryTime: pos.entryTime,
+            exitTime: pos.expiryTime,
+            status: won ? 'win' : 'loss'
+          };
+
+          closedTrades.push(tradeResult);
+        } else {
+          updatedPositions.push(pos);
+        }
+      }
+
+      // If any expired, update state
+      if (closedTrades.length > 0) {
+        let currentBalance = window.spivyState.getBalance();
+        closedTrades.forEach(trade => {
+          currentBalance += trade.payout;
+          window.spivyState.saveTradeToHistory(trade);
+        });
+        window.spivyState.setBalance(currentBalance);
+        window.spivyState.savePositions(updatedPositions);
+        
+        renderActivePositions();
+        renderRecentTrades();
+        updateSummaryStats();
+      } else {
+        // Just update open positions live UI
+        updateOpenPositionsLiveValues();
+      }
+    }
+
+    // 8. Open Positions UI rendering
+    function renderActivePositions() {
+      if (!window.spivyState) return;
+      const positions = window.spivyState.getPositions();
+      const tbody = document.getElementById('active-positions-tbody');
+      const badge = document.getElementById('positions-count-badge');
+      
+      if (badge) badge.textContent = positions.length;
+
+      if (!tbody) return;
+      tbody.innerHTML = '';
+
+      if (positions.length === 0) {
+        tbody.innerHTML = `
+          <tr class="empty-row">
+            <td colspan="8">No active positions. Buy Rise or Fall to open a trade.</td>
+          </tr>
+        `;
+        return;
+      }
+
+      positions.forEach(pos => {
+        const config = assets[pos.asset];
+        const row = document.createElement('tr');
+        row.id = `pos-row-${pos.id}`;
+        row.setAttribute('data-expiry', pos.expiryTime);
+        row.setAttribute('data-entry', pos.entryPrice);
+        row.setAttribute('data-asset', pos.asset);
+        row.setAttribute('data-type', pos.type);
+        row.setAttribute('data-stake', pos.stake);
+
+        row.innerHTML = `
+          <td><strong>${config.name}</strong></td>
+          <td><span class="badge-${pos.type}">${pos.type === 'buy' ? 'Rise' : 'Fall'}</span></td>
+          <td class="text-mono">$${pos.stake.toFixed(2)}</td>
+          <td class="text-mono">${pos.entryPrice.toFixed(config.decimal)}</td>
+          <td class="text-mono pos-curr-val">${config.price.toFixed(config.decimal)}</td>
+          <td class="text-mono pos-time-left">--s</td>
+          <td class="text-mono pos-pl">--</td>
+          <td>
+            <button class="btn-close-trade dropdown-item-btn" data-id="${pos.id}">Close Early</button>
+          </td>
+        `;
+        tbody.appendChild(row);
+      });
+
+      // Bind close button
+      const closeBtns = tbody.querySelectorAll('.btn-close-trade');
+      closeBtns.forEach(btn => {
+        btn.addEventListener('click', (e) => {
+          const id = e.target.dataset.id;
+          closeTradeEarly(id);
+        });
+      });
+
+      updateOpenPositionsLiveValues();
+    }
+
+    function updateOpenPositionsLiveValues() {
+      const tbody = document.getElementById('active-positions-tbody');
+      if (!tbody) return;
+      
+      const rows = tbody.querySelectorAll('tr[id^="pos-row-"]');
+      const now = Date.now();
+
+      rows.forEach(row => {
+        const expiry = parseInt(row.getAttribute('data-expiry'));
+        const entry = parseFloat(row.getAttribute('data-entry'));
+        const assetId = row.getAttribute('data-asset');
+        const type = row.getAttribute('data-type');
+        const stake = parseFloat(row.getAttribute('data-stake'));
+        
+        const currentPrice = assets[assetId].price;
+        const config = assets[assetId];
+
+        // 1. Current Price column
+        const priceCol = row.querySelector('.pos-curr-val');
+        if (priceCol) priceCol.textContent = currentPrice.toFixed(config.decimal);
+
+        // 2. Time left
+        const timeCol = row.querySelector('.pos-time-left');
+        const timeLeftSec = Math.max(0, Math.ceil((expiry - now) / 1000));
+        if (timeCol) timeCol.textContent = timeLeftSec + 's';
+
+        // 3. Live P/L
+        let winning = false;
+        if (type === 'buy') {
+          winning = currentPrice > entry;
+        } else {
+          winning = currentPrice < entry;
+        }
+
+        const plCol = row.querySelector('.pos-pl');
+        if (plCol) {
+          const payoutPct = config.payout;
+          if (winning) {
+            plCol.textContent = '+$' + (stake * payoutPct).toFixed(2);
+            plCol.className = 'text-mono pos-pl text-buy font-bold';
+          } else {
+            plCol.textContent = '-$' + stake.toFixed(2);
+            plCol.className = 'text-mono pos-pl text-sell font-bold';
+          }
+        }
+      });
+    }
+
+    // 9. Close trade early logic
+    function closeTradeEarly(id) {
+      if (!window.spivyState) return;
+      const positions = window.spivyState.getPositions();
+      const pos = positions.find(p => p.id === id);
+      if (!pos) return;
+
+      const now = Date.now();
+      const totalDuration = pos.duration * 1000;
+      const timeElapsed = now - pos.entryTime;
+      const timeElapsedPct = Math.min(1, timeElapsed / totalDuration);
+
+      const currentPrice = assets[pos.asset].price;
+      let winning = false;
+      if (pos.type === 'buy') {
+        winning = currentPrice > pos.entryPrice;
+      } else {
+        winning = currentPrice < pos.entryPrice;
+      }
+
+      const payoutPct = assets[pos.asset].payout;
+      const netProfit = pos.stake * payoutPct;
+      
+      let payout = 0;
+      if (winning) {
+        // Prorated payout
+        payout = pos.stake + (netProfit * timeElapsedPct * 0.8);
+      } else {
+        // Partial refund based on time elapsed (losing trades decay fast)
+        payout = pos.stake * Math.max(0, (1 - (timeElapsedPct * 1.3)));
+      }
+
+      payout = Math.round(payout * 100) / 100;
+      const profit = payout - pos.stake;
+
+      const closedTrade = {
+        id: pos.id,
+        asset: pos.asset,
+        type: pos.type,
+        stake: pos.stake,
+        entryPrice: pos.entryPrice,
+        exitPrice: currentPrice,
+        payout: payout,
+        profit: profit,
+        entryTime: pos.entryTime,
+        exitTime: now,
+        status: 'closed'
+      };
+
+      // Remove from active list
+      const updatedPositions = positions.filter(p => p.id !== id);
+      window.spivyState.savePositions(updatedPositions);
+
+      // Save to history & update balance
+      window.spivyState.saveTradeToHistory(closedTrade);
+      const balance = window.spivyState.getBalance();
+      window.spivyState.setBalance(balance + payout);
+
+      renderActivePositions();
+      renderRecentTrades();
+      updateSummaryStats();
+    }
+
+    // 10. Recent Trades Rendering (Session specific tab)
+    function renderRecentTrades() {
+      if (!window.spivyState) return;
+      const history = window.spivyState.getHistory().slice(0, 10); // Show only top 10 in tab
+      const tbody = document.getElementById('recent-trades-tbody');
+      
+      if (!tbody) return;
+      tbody.innerHTML = '';
+
+      if (history.length === 0) {
+        tbody.innerHTML = `
+          <tr class="empty-row">
+            <td colspan="7">No trades recorded in this session.</td>
+          </tr>
+        `;
+        return;
+      }
+
+      history.forEach(trade => {
+        const config = assets[trade.asset] || { name: trade.asset, decimal: 2 };
+        const row = document.createElement('tr');
+        
+        const timestamp = new Date(trade.exitTime).toLocaleTimeString();
+        const profitClass = trade.profit >= 0 ? 'text-buy font-bold' : 'text-sell font-bold';
+        const sign = trade.profit >= 0 ? '+' : '';
+
+        row.innerHTML = `
+          <td><strong>${config.name}</strong></td>
+          <td><span class="badge-${trade.type}">${trade.type === 'buy' ? 'Rise' : 'Fall'}</span></td>
+          <td class="text-mono">$${trade.stake.toFixed(2)}</td>
+          <td class="text-mono">${trade.entryPrice.toFixed(config.decimal)} &rarr; ${trade.exitPrice.toFixed(config.decimal)}</td>
+          <td class="text-mono ${profitClass}">${sign}$${trade.profit.toFixed(2)}</td>
+          <td class="text-mono secondary-text">${timestamp}</td>
+          <td><span class="status-badge-${trade.status}">${trade.status.toUpperCase()}</span></td>
+        `;
+        tbody.appendChild(row);
+      });
+    }
+
+    // 11. Tab Swapper (Positions vs History)
+    const tabPosBtn = document.getElementById('tab-btn-positions');
+    const tabRecentBtn = document.getElementById('tab-btn-recent');
+    const tabPosPanel = document.getElementById('tab-panel-positions');
+    const tabRecentPanel = document.getElementById('tab-panel-recent');
+
+    if (tabPosBtn && tabRecentBtn && tabPosPanel && tabRecentPanel) {
+      tabPosBtn.addEventListener('click', () => {
+        tabPosBtn.classList.add('active');
+        tabRecentBtn.classList.remove('active');
+        tabPosPanel.classList.remove('hidden');
+        tabRecentPanel.classList.add('hidden');
+      });
+
+      tabRecentBtn.addEventListener('click', () => {
+        tabRecentBtn.classList.add('active');
+        tabPosBtn.classList.remove('active');
+        tabRecentPanel.classList.remove('hidden');
+        tabPosPanel.classList.add('hidden');
+        renderRecentTrades(); // refresh
+      });
+    }
+
+    // 12. Account summary stats updater
+    function updateSummaryStats() {
+      if (!window.spivyState) return;
+      const history = window.spivyState.getHistory();
+      
+      const totalTrades = history.length;
+      const wins = history.filter(t => t.status === 'win' || (t.status === 'closed' && t.profit > 0)).length;
+      
+      let totalNetPL = 0;
+      history.forEach(t => {
+        totalNetPL += t.profit;
+      });
+
+      const winratePct = totalTrades > 0 ? Math.round((wins / totalTrades) * 100) : 0;
+
+      const profEl = document.getElementById('summary-profit');
+      const wrEl = document.getElementById('summary-winrate');
+      const cntEl = document.getElementById('summary-trades-count');
+
+      if (profEl) {
+        const sign = totalNetPL >= 0 ? '+' : '';
+        profEl.textContent = `${sign}$${totalNetPL.toFixed(2)}`;
+        profEl.className = totalNetPL >= 0 ? 'ss-val text-buy' : 'ss-val text-sell';
+      }
+
+      if (wrEl) wrEl.textContent = winratePct + '%';
+      if (cntEl) cntEl.textContent = `${wins} / ${totalTrades}`;
+    }
+
+    // Bind layout state resets
+    if (window.spivyState) {
+      window.spivyState.subscribe('reset_all', () => {
+        renderActivePositions();
+        renderRecentTrades();
+        updateSummaryStats();
+      });
+      window.spivyState.subscribe('user_change', () => {
+        renderActivePositions();
+        renderRecentTrades();
+        updateSummaryStats();
+      });
+    }
+
+    // Initial Dashboard Populate
+    renderActivePositions();
+    renderRecentTrades();
+    updateSummaryStats();
+  });
+</script>
+
+<style>
+  /* Dashboard layout grids */
+  .dashboard-grid {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 20px;
+    padding: 24px;
+    max-width: 1400px;
+    margin: 0 auto;
+    width: 100%;
+  }
+
+  @media (min-width: 1024px) {
+    .dashboard-grid {
+      grid-template-columns: 1fr 340px;
+    }
+  }
+
+  .dashboard-main {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+    min-width: 0; /* fixes flex item sizing with nested tables */
+  }
+
+  .dashboard-sidebar {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+  }
+
+  /* Universal Cards */
+  .card {
+    background: var(--bg-surface);
+    border: 1px solid var(--border-color);
+    border-radius: 16px;
+    padding: 24px;
+    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.2);
+  }
+
+  .card-title {
+    font-size: 16px;
+    font-weight: 700;
+    margin-bottom: 12px;
+  }
+
+  .divider {
+    height: 1px;
+    background: var(--border-color);
+    margin-bottom: 20px;
+  }
+
+  /* Chart Layouts */
+  .chart-card {
+    padding: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+
+  .chart-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+
+  .instrument-info {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+  }
+
+  .asset-dropdown {
+    background: var(--bg-surface-elevated);
+    border: 1px solid var(--border-color);
+    border-radius: 10px;
+    padding: 8px 16px;
+    color: var(--text-primary);
+    font-family: inherit;
+    font-weight: 600;
+    font-size: 15px;
+    cursor: pointer;
+    transition: var(--transition-fast);
+  }
+
+  .asset-dropdown:focus {
+    outline: none;
+    border-color: var(--color-primary);
+  }
+
+  .current-price-badge {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 20px;
+    font-weight: 700;
+  }
+
+  .price-arrow {
+    font-size: 16px;
+  }
+
+  .chart-stats {
+    display: flex;
+    gap: 16px;
+  }
+
+  .c-stat {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+  }
+
+  .c-stat-lbl {
+    font-size: 10px;
+    color: var(--text-secondary);
+    text-transform: uppercase;
+  }
+
+  .c-stat-val {
+    font-size: 13px;
+    font-weight: 600;
+  }
+
+  .canvas-wrapper {
+    height: 380px;
+    width: 100%;
+    position: relative;
+    background: #060814;
+    border-radius: 12px;
+    overflow: hidden;
+    border: 1px solid var(--border-color);
+  }
+
+  canvas {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+  }
+
+  /* Interactive Tab bar */
+  .tabs-card {
+    padding: 0;
+    overflow: hidden;
+  }
+
+  .tabs-header {
+    display: flex;
+    background: var(--bg-surface-elevated);
+    border-bottom: 1px solid var(--border-color);
+  }
+
+  .tab-btn {
+    background: none;
+    border: none;
+    padding: 16px 24px;
+    font-family: inherit;
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--text-secondary);
+    cursor: pointer;
+    border-bottom: 2px solid transparent;
+    transition: var(--transition-fast);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .tab-btn:hover {
+    color: var(--text-primary);
+  }
+
+  .tab-btn.active {
+    color: var(--color-primary);
+    border-bottom-color: var(--color-primary);
+  }
+
+  .count-badge {
+    background: rgba(37, 99, 235, 0.15);
+    color: var(--color-primary);
+    font-size: 11px;
+    font-weight: 700;
+    padding: 1px 6px;
+    border-radius: 10px;
+  }
+
+  .tab-content {
+    padding: 20px;
+  }
+
+  /* Table styling */
+  .table-container {
+    overflow-x: auto;
+  }
+
+  .dashboard-table {
+    width: 100%;
+    border-collapse: collapse;
+    text-align: left;
+    font-size: 14px;
+  }
+
+  .dashboard-table th {
+    color: var(--text-secondary);
+    font-weight: 600;
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--border-color);
+    font-size: 12px;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+  }
+
+  .dashboard-table td {
+    padding: 14px 16px;
+    border-bottom: 1px solid var(--border-color);
+    color: var(--text-primary);
+    white-space: nowrap;
+  }
+
+  .dashboard-table tbody tr:hover {
+    background: rgba(255, 255, 255, 0.01);
+  }
+
+  .empty-row td {
+    text-align: center;
+    color: var(--text-secondary);
+    padding: 40px 0;
+  }
+
+  /* Order execution side panel */
+  .order-card {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .form-group {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-bottom: 20px;
+  }
+
+  .form-group label {
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    color: var(--text-secondary);
+  }
+
+  .label-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+
+  .max-label {
+    font-size: 11px;
+    color: var(--text-muted);
+  }
+
+  .duration-grid {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 6px;
+  }
+
+  .duration-btn {
+    background: var(--bg-surface-elevated);
+    border: 1px solid var(--border-color);
+    color: var(--text-secondary);
+    font-family: inherit;
+    font-weight: 600;
+    font-size: 13px;
+    padding: 8px 0;
+    border-radius: 8px;
+    cursor: pointer;
+    transition: var(--transition-fast);
+  }
+
+  .duration-btn:hover {
+    border-color: var(--text-muted);
+    color: var(--text-primary);
+  }
+
+  .duration-btn.active {
+    background: var(--color-primary);
+    border-color: var(--color-primary);
+    color: white;
+    box-shadow: 0 0 10px rgba(37, 99, 235, 0.2);
+  }
+
+  .input-prefix-wrapper {
+    position: relative;
+    display: flex;
+    align-items: center;
+  }
+
+  .input-prefix {
+    position: absolute;
+    left: 14px;
+    color: var(--text-secondary);
+    font-weight: 600;
+    font-size: 15px;
+  }
+
+  .stake-input {
+    width: 100%;
+    background: var(--bg-surface-elevated);
+    border: 1px solid var(--border-color);
+    color: var(--text-primary);
+    font-family: inherit;
+    font-size: 16px;
+    font-weight: 600;
+    padding: 10px 14px 10px 28px;
+    border-radius: 8px;
+    transition: var(--transition-fast);
+  }
+
+  .stake-input:focus {
+    outline: none;
+    border-color: var(--color-primary);
+  }
+
+  /* Currency Converter Widget inside form */
+  .converter-widget {
+    background: var(--bg-surface-elevated);
+    border: 1px solid var(--border-color);
+    border-radius: 10px;
+    padding: 12px 14px;
+    margin-bottom: 20px;
+  }
+
+  .converter-title {
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--text-secondary);
+    text-transform: uppercase;
+    display: block;
+    margin-bottom: 8px;
+  }
+
+  .rates-grid {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .rate-item {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .rate-currency {
+    font-size: 10px;
+    color: var(--text-muted);
+    font-weight: 600;
+  }
+
+  .rate-value {
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--text-primary);
+  }
+
+  /* Payout summary preview details */
+  .payout-summary {
+    background: rgba(255,255,255,0.01);
+    border: 1px solid var(--border-color);
+    border-radius: 10px;
+    padding: 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    margin-bottom: 20px;
+  }
+
+  .summary-row {
+    display: flex;
+    justify-content: space-between;
+    font-size: 13px;
+    color: var(--text-secondary);
+  }
+
+  .font-bold {
+    font-weight: 700;
+  }
+
+  /* Rise / Fall execution buttons */
+  .action-buttons {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+  }
+
+  .execution-btn {
+    border: none;
+    color: white;
+    padding: 14px;
+    border-radius: 10px;
+    font-family: inherit;
+    font-weight: 700;
+    font-size: 15px;
+    cursor: pointer;
+    transition: var(--transition-fast);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+  }
+
+  .btn-rise {
+    background: var(--color-buy);
+    box-shadow: 0 4px 14px var(--color-buy-glow);
+  }
+
+  .btn-rise:hover {
+    background: var(--color-buy-hover);
+    transform: translateY(-1px);
+  }
+
+  .btn-fall {
+    background: var(--color-sell);
+    box-shadow: 0 4px 14px var(--color-sell-glow);
+  }
+
+  .btn-fall:hover {
+    background: var(--color-sell-hover);
+    transform: translateY(-1px);
+  }
+
+  .btn-icon {
+    font-size: 20px;
+    line-height: 1;
+  }
+
+  /* Session summary cards */
+  .summary-stats-grid {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 16px;
+  }
+
+  .session-stat {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    background: var(--bg-surface-elevated);
+    border: 1px solid var(--border-color);
+    padding: 12px;
+    border-radius: 8px;
+  }
+
+  .ss-val {
+    font-size: 18px;
+    font-weight: 700;
+  }
+
+  .ss-lbl {
+    font-size: 11px;
+    color: var(--text-secondary);
+    text-transform: uppercase;
+  }
+
+  /* Position & Row status badges */
+  .badge-buy {
+    background: rgba(37, 99, 235, 0.15);
+    color: var(--color-primary);
+    font-size: 11px;
+    font-weight: 700;
+    padding: 2px 8px;
+    border-radius: 10px;
+    text-transform: uppercase;
+  }
+
+  .badge-sell {
+    background: rgba(220, 38, 38, 0.15);
+    color: var(--color-sell);
+    font-size: 11px;
+    font-weight: 700;
+    padding: 2px 8px;
+    border-radius: 10px;
+    text-transform: uppercase;
+  }
+
+  .status-badge-win {
+    background: rgba(37, 99, 235, 0.15);
+    color: var(--color-primary);
+    font-size: 10px;
+    font-weight: 700;
+    padding: 2px 6px;
+    border-radius: 4px;
+  }
+
+  .status-badge-loss {
+    background: rgba(220, 38, 38, 0.15);
+    color: var(--color-sell);
+    font-size: 10px;
+    font-weight: 700;
+    padding: 2px 6px;
+    border-radius: 4px;
+  }
+
+  .status-badge-closed {
+    background: rgba(255, 255, 255, 0.05);
+    color: var(--text-secondary);
+    font-size: 10px;
+    font-weight: 700;
+    padding: 2px 6px;
+    border-radius: 4px;
+  }
+
+  .secondary-text {
+    color: var(--text-secondary);
+  }
+
+  .dropdown-item-btn {
+    background: none;
+    border: 1px solid var(--border-color);
+    color: var(--text-secondary);
+    font-family: inherit;
+    padding: 6px 12px;
+    border-radius: 6px;
+    cursor: pointer;
+    font-size: 12px;
+    font-weight: 600;
+    transition: var(--transition-fast);
+  }
+
+  .dropdown-item-btn:hover {
+    color: var(--text-primary);
+    border-color: var(--text-secondary);
+    background: rgba(255,255,255,0.02);
+  }
+</style>

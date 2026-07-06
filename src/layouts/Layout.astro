@@ -1,0 +1,631 @@
+---
+interface Props {
+  title: string;
+}
+
+const { title } = Astro.props;
+---
+
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <title>{title} | Spivy - Virtual Trading Simulator</title>
+    
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet" />
+  </head>
+  <body>
+    <!-- Navbar Container (Populated by pages or Layout) -->
+    <slot name="header" />
+
+    <!-- Main Content Area -->
+    <main>
+      <slot />
+    </main>
+
+    <!-- Footer Container -->
+    <slot name="footer" />
+
+    <!-- Auth Modal (Login / Signup) -->
+    <div id="auth-modal" class="auth-modal hidden">
+      <div class="auth-modal-overlay"></div>
+      <div class="auth-modal-content">
+        <button id="auth-modal-close" class="auth-close-btn">&times;</button>
+        
+        <div class="auth-tabs">
+          <button id="tab-login" class="auth-tab active">Sign In</button>
+          <button id="tab-signup" class="auth-tab">Create Account</button>
+        </div>
+
+        <!-- Login Form -->
+        <form id="login-form" class="auth-form">
+          <h2 class="auth-title">Welcome back to Spivy</h2>
+          <p class="auth-subtitle">Log in to sync your virtual portfolio.</p>
+          <div class="input-group">
+            <label for="login-email">Email Address</label>
+            <input type="email" id="login-email" required placeholder="demo@spivy.com" />
+          </div>
+          <div class="input-group">
+            <label for="login-password">Password</label>
+            <input type="password" id="login-password" required placeholder="••••••••" />
+          </div>
+          <div id="login-error" class="auth-error hidden"></div>
+          <button type="submit" class="auth-submit-btn">Sign In</button>
+        </form>
+
+        <!-- Signup Form -->
+        <form id="signup-form" class="auth-form hidden">
+          <h2 class="auth-title">Get Started</h2>
+          <p class="auth-subtitle">Create a virtual account with $10,000 USD demo cash.</p>
+          <div class="input-group">
+            <label for="signup-email">Email Address</label>
+            <input type="email" id="signup-email" required placeholder="name@example.com" />
+          </div>
+          <div class="input-group">
+            <label for="signup-password">Password</label>
+            <input type="password" id="signup-password" required placeholder="Min 6 characters" minlength="6" />
+          </div>
+          <div id="signup-error" class="auth-error hidden"></div>
+          <button type="submit" class="auth-submit-btn">Create Account</button>
+        </form>
+      </div>
+    </div>
+
+    <!-- Client-side State Manager & Auth Script -->
+    <script is:inline>
+      class SpivyStateManager {
+        constructor() {
+          this.listeners = [];
+          this.init();
+        }
+
+        init() {
+          // Check for registered users
+          if (!localStorage.getItem('spivy_users')) {
+            localStorage.setItem('spivy_users', JSON.stringify([]));
+          }
+
+          // Check current logged in user
+          let currentUser = localStorage.getItem('spivy_current_user');
+          if (!currentUser) {
+            currentUser = 'guest';
+            localStorage.setItem('spivy_current_user', 'guest');
+          }
+
+          // Verify user data exists, if not initialize
+          this.syncUserData(currentUser);
+        }
+
+        syncUserData(userKey) {
+          if (userKey === 'guest') {
+            if (localStorage.getItem('spivy_guest_balance') === null) {
+              localStorage.setItem('spivy_guest_balance', '10000');
+            }
+            if (localStorage.getItem('spivy_guest_history') === null) {
+              localStorage.setItem('spivy_guest_history', JSON.stringify([]));
+            }
+            if (localStorage.getItem('spivy_guest_positions') === null) {
+              localStorage.setItem('spivy_guest_positions', JSON.stringify([]));
+            }
+          } else {
+            // Registered user
+            const users = JSON.parse(localStorage.getItem('spivy_users') || '[]');
+            const userData = users.find(u => u.email === userKey);
+            if (userData) {
+              if (userData.balance === undefined) userData.balance = 10000;
+              if (!userData.history) userData.history = [];
+              if (!userData.positions) userData.positions = [];
+              localStorage.setItem('spivy_users', JSON.stringify(users));
+            }
+          }
+        }
+
+        getCurrentUser() {
+          return localStorage.getItem('spivy_current_user') || 'guest';
+        }
+
+        getBalance() {
+          const user = this.getCurrentUser();
+          if (user === 'guest') {
+            return parseFloat(localStorage.getItem('spivy_guest_balance') || '10000');
+          } else {
+            const users = JSON.parse(localStorage.getItem('spivy_users') || '[]');
+            const userData = users.find(u => u.email === user);
+            return userData ? parseFloat(userData.balance) : 10000;
+          }
+        }
+
+        setBalance(newBalance) {
+          const user = this.getCurrentUser();
+          const roundedBalance = Math.round(newBalance * 100) / 100;
+          if (user === 'guest') {
+            localStorage.setItem('spivy_guest_balance', roundedBalance.toString());
+          } else {
+            const users = JSON.parse(localStorage.getItem('spivy_users') || '[]');
+            const userIndex = users.findIndex(u => u.email === user);
+            if (userIndex !== -1) {
+              users[userIndex].balance = roundedBalance;
+              localStorage.setItem('spivy_users', JSON.stringify(users));
+            }
+          }
+          this.emit('balance_change', roundedBalance);
+        }
+
+        getHistory() {
+          const user = this.getCurrentUser();
+          if (user === 'guest') {
+            return JSON.parse(localStorage.getItem('spivy_guest_history') || '[]');
+          } else {
+            const users = JSON.parse(localStorage.getItem('spivy_users') || '[]');
+            const userData = users.find(u => u.email === user);
+            return userData ? (userData.history || []) : [];
+          }
+        }
+
+        saveTradeToHistory(trade) {
+          const user = this.getCurrentUser();
+          if (user === 'guest') {
+            const history = JSON.parse(localStorage.getItem('spivy_guest_history') || '[]');
+            history.unshift(trade); // Add to beginning
+            localStorage.setItem('spivy_guest_history', JSON.stringify(history));
+          } else {
+            const users = JSON.parse(localStorage.getItem('spivy_users') || '[]');
+            const userIndex = users.findIndex(u => u.email === user);
+            if (userIndex !== -1) {
+              if (!users[userIndex].history) users[userIndex].history = [];
+              users[userIndex].history.unshift(trade);
+              localStorage.setItem('spivy_users', JSON.stringify(users));
+            }
+          }
+          this.emit('history_change', this.getHistory());
+        }
+
+        getPositions() {
+          const user = this.getCurrentUser();
+          if (user === 'guest') {
+            return JSON.parse(localStorage.getItem('spivy_guest_positions') || '[]');
+          } else {
+            const users = JSON.parse(localStorage.getItem('spivy_users') || '[]');
+            const userData = users.find(u => u.email === user);
+            return userData ? (userData.positions || []) : [];
+          }
+        }
+
+        savePositions(positions) {
+          const user = this.getCurrentUser();
+          if (user === 'guest') {
+            localStorage.setItem('spivy_guest_positions', JSON.stringify(positions));
+          } else {
+            const users = JSON.parse(localStorage.getItem('spivy_users') || '[]');
+            const userIndex = users.findIndex(u => u.email === user);
+            if (userIndex !== -1) {
+              users[userIndex].positions = positions;
+              localStorage.setItem('spivy_users', JSON.stringify(users));
+            }
+          }
+          this.emit('positions_change', positions);
+        }
+
+        resetBalance() {
+          this.setBalance(10000);
+          // Clear history and positions for a full reset
+          const user = this.getCurrentUser();
+          if (user === 'guest') {
+            localStorage.setItem('spivy_guest_history', JSON.stringify([]));
+            localStorage.setItem('spivy_guest_positions', JSON.stringify([]));
+          } else {
+            const users = JSON.parse(localStorage.getItem('spivy_users') || '[]');
+            const userIndex = users.findIndex(u => u.email === user);
+            if (userIndex !== -1) {
+              users[userIndex].history = [];
+              users[userIndex].positions = [];
+              localStorage.setItem('spivy_users', JSON.stringify(users));
+            }
+          }
+          this.emit('history_change', []);
+          this.emit('positions_change', []);
+          this.emit('reset_all');
+        }
+
+        register(email, password) {
+          const users = JSON.parse(localStorage.getItem('spivy_users') || '[]');
+          if (users.find(u => u.email === email.toLowerCase())) {
+            return { success: false, message: 'Email already exists.' };
+          }
+          const newUser = {
+            email: email.toLowerCase(),
+            password: password,
+            balance: 10000,
+            history: [],
+            positions: []
+          };
+          users.push(newUser);
+          localStorage.setItem('spivy_users', JSON.stringify(users));
+          return this.login(email, password);
+        }
+
+        login(email, password) {
+          const users = JSON.parse(localStorage.getItem('spivy_users') || '[]');
+          const user = users.find(u => u.email === email.toLowerCase() && u.password === password);
+          if (!user) {
+            return { success: false, message: 'Invalid email or password.' };
+          }
+          localStorage.setItem('spivy_current_user', user.email);
+          this.emit('user_change', user.email);
+          this.emit('balance_change', user.balance);
+          this.emit('history_change', user.history || []);
+          this.emit('positions_change', user.positions || []);
+          return { success: true };
+        }
+
+        logout() {
+          localStorage.setItem('spivy_current_user', 'guest');
+          this.syncUserData('guest');
+          this.emit('user_change', 'guest');
+          this.emit('balance_change', this.getBalance());
+          this.emit('history_change', this.getHistory());
+          this.emit('positions_change', this.getPositions());
+        }
+
+        subscribe(event, callback) {
+          this.listeners.push({ event, callback });
+        }
+
+        emit(event, data) {
+          this.listeners.filter(l => l.event === event).forEach(l => l.callback(data));
+        }
+      }
+
+      window.spivyState = new SpivyStateManager();
+
+      // UI Auth Modal Interactions
+      document.addEventListener('DOMContentLoaded', () => {
+        const authModal = document.getElementById('auth-modal');
+        const authClose = document.getElementById('auth-modal-close');
+        const tabLogin = document.getElementById('tab-login');
+        const tabSignup = document.getElementById('tab-signup');
+        const loginForm = document.getElementById('login-form');
+        const signupForm = document.getElementById('signup-form');
+        const loginError = document.getElementById('login-error');
+        const signupError = document.getElementById('signup-error');
+
+        // Global functions to open modal
+        window.openAuthModal = (mode = 'login') => {
+          if (authModal) {
+            authModal.classList.remove('hidden');
+            switchTab(mode);
+          }
+        };
+
+        window.closeAuthModal = () => {
+          if (authModal) {
+            authModal.classList.add('hidden');
+            loginForm.reset();
+            signupForm.reset();
+            loginError.classList.add('hidden');
+            signupError.classList.add('hidden');
+          }
+        };
+
+        if (authClose) {
+          authClose.addEventListener('click', window.closeAuthModal);
+        }
+
+        function switchTab(mode) {
+          if (mode === 'login') {
+            tabLogin.classList.add('active');
+            tabSignup.classList.remove('active');
+            loginForm.classList.remove('hidden');
+            signupForm.classList.add('hidden');
+          } else {
+            tabLogin.classList.remove('active');
+            tabSignup.classList.add('active');
+            loginForm.classList.add('hidden');
+            signupForm.classList.remove('hidden');
+          }
+        }
+
+        if (tabLogin && tabSignup) {
+          tabLogin.addEventListener('click', () => switchTab('login'));
+          tabSignup.addEventListener('click', () => switchTab('signup'));
+        }
+
+        if (loginForm) {
+          loginForm.addEventListener('submit', (e) => {
+            e.preventDefault();
+            const email = document.getElementById('login-email').value;
+            const pass = document.getElementById('login-password').value;
+            const res = window.spivyState.login(email, pass);
+            if (res.success) {
+              window.closeAuthModal();
+            } else {
+              loginError.textContent = res.message;
+              loginError.classList.remove('hidden');
+            }
+          });
+        }
+
+        if (signupForm) {
+          signupForm.addEventListener('submit', (e) => {
+            e.preventDefault();
+            const email = document.getElementById('signup-email').value;
+            const pass = document.getElementById('signup-password').value;
+            const res = window.spivyState.register(email, pass);
+            if (res.success) {
+              window.closeAuthModal();
+            } else {
+              signupError.textContent = res.message;
+              signupError.classList.remove('hidden');
+            }
+          });
+        }
+      });
+    </script>
+  </body>
+</html>
+
+<style is:global>
+  /* Base Reset & Styling Tokens */
+  :root {
+    --bg-main: #04060c;
+    --bg-surface: #0e1320;
+    --bg-surface-elevated: #161d2f;
+    --bg-surface-glass: rgba(14, 19, 32, 0.7);
+    --border-color: rgba(255, 255, 255, 0.08);
+    --border-color-focus: rgba(37, 99, 235, 0.6);
+    
+    --color-primary: #2563eb;       /* Electric Blue */
+    --color-primary-hover: #1d4ed8;
+    --color-primary-glow: rgba(37, 99, 235, 0.25);
+    
+    --color-sell: #dc2626;          /* Crimson Red */
+    --color-sell-hover: #b91c1c;
+    --color-sell-glow: rgba(220, 38, 38, 0.25);
+
+    --color-buy: #2563eb;           /* Electric Blue (Rise/Buy/Profit) */
+    --color-buy-hover: #1d4ed8;
+    --color-buy-glow: rgba(37, 99, 235, 0.25);
+
+    /* Text Colors */
+    --text-primary: #f8fafc;
+    --text-secondary: #94a3b8;
+    --text-muted: #64748b;
+    
+    --font-sans: 'Outfit', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    --font-mono: 'JetBrains Mono', monospace;
+
+    --transition-fast: 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+    --transition-normal: 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  }
+
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+  }
+
+  html, body {
+    background-color: var(--bg-main);
+    color: var(--text-primary);
+    font-family: var(--font-sans);
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    overflow-x: hidden;
+    scroll-behavior: smooth;
+  }
+
+  main {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+  }
+
+  a {
+    color: inherit;
+    text-decoration: none;
+  }
+
+  /* Utility classes */
+  .hidden {
+    display: none !important;
+  }
+
+  .text-mono {
+    font-family: var(--font-mono);
+  }
+
+  .text-buy {
+    color: #3b82f6; /* Modern Blue accent */
+  }
+
+  .text-sell {
+    color: var(--color-sell);
+  }
+
+  /* Custom Scrollbars */
+  ::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+  ::-webkit-scrollbar-track {
+    background: var(--bg-main);
+  }
+  ::-webkit-scrollbar-thumb {
+    background: var(--bg-surface-elevated);
+    border-radius: 4px;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: var(--text-muted);
+  }
+
+  /* Auth Modal Styles */
+  .auth-modal {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    z-index: 1000;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .auth-modal-overlay {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    background: rgba(4, 6, 12, 0.85);
+    backdrop-filter: blur(12px);
+  }
+
+  .auth-modal-content {
+    position: relative;
+    width: 100%;
+    max-width: 440px;
+    background: var(--bg-surface);
+    border: 1px solid var(--border-color);
+    border-radius: 20px;
+    padding: 40px;
+    box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5), 0 0 40px rgba(37, 99, 235, 0.05);
+    z-index: 1001;
+    animation: authModalFadeIn 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+  }
+
+  @keyframes authModalFadeIn {
+    from {
+      opacity: 0;
+      transform: scale(0.95) translateY(10px);
+    }
+    to {
+      opacity: 1;
+      transform: scale(1) translateY(0);
+    }
+  }
+
+  .auth-close-btn {
+    position: absolute;
+    top: 24px;
+    right: 24px;
+    background: none;
+    border: none;
+    color: var(--text-secondary);
+    font-size: 28px;
+    cursor: pointer;
+    line-height: 1;
+    transition: var(--transition-fast);
+  }
+  .auth-close-btn:hover {
+    color: var(--text-primary);
+  }
+
+  .auth-tabs {
+    display: flex;
+    border-bottom: 1px solid var(--border-color);
+    margin-bottom: 28px;
+  }
+
+  .auth-tab {
+    flex: 1;
+    background: none;
+    border: none;
+    border-bottom: 2px solid transparent;
+    padding: 12px;
+    color: var(--text-secondary);
+    font-size: 16px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: var(--transition-fast);
+  }
+
+  .auth-tab.active {
+    color: var(--color-primary);
+    border-bottom-color: var(--color-primary);
+  }
+
+  .auth-title {
+    font-size: 24px;
+    font-weight: 700;
+    margin-bottom: 8px;
+    letter-spacing: -0.5px;
+  }
+
+  .auth-subtitle {
+    color: var(--text-secondary);
+    font-size: 14px;
+    margin-bottom: 24px;
+  }
+
+  .auth-form {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+  }
+
+  .input-group {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .input-group label {
+    font-size: 12px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    color: var(--text-secondary);
+  }
+
+  .input-group input {
+    background: var(--bg-surface-elevated);
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    padding: 12px 16px;
+    color: var(--text-primary);
+    font-family: inherit;
+    font-size: 15px;
+    transition: var(--transition-fast);
+  }
+
+  .input-group input:focus {
+    outline: none;
+    border-color: var(--border-color-focus);
+    box-shadow: 0 0 10px var(--color-primary-glow);
+  }
+
+  .auth-submit-btn {
+    background: var(--color-primary);
+    color: white;
+    border: none;
+    border-radius: 8px;
+    padding: 14px;
+    font-weight: 600;
+    font-size: 16px;
+    cursor: pointer;
+    transition: var(--transition-fast);
+    box-shadow: 0 4px 14px var(--color-primary-glow);
+  }
+
+  .auth-submit-btn:hover {
+    background: var(--color-primary-hover);
+    transform: translateY(-1px);
+  }
+
+  .auth-error {
+    background: rgba(220, 38, 38, 0.1);
+    border: 1px solid rgba(220, 38, 38, 0.3);
+    color: #f87171;
+    padding: 12px;
+    border-radius: 8px;
+    font-size: 14px;
+    font-weight: 500;
+  }
+</style>
